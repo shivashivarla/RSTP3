@@ -1,6 +1,8 @@
+
 """In-memory wallet repository with atomic transfer operations."""
 
 from typing import Dict
+
 from campuspay.exceptions import (
     AccountNotFoundError,
     DuplicateAccountError,
@@ -21,8 +23,14 @@ class WalletRepository:
         Raises:
             DuplicateAccountError: If student_id already exists.
         """
-        # TODO [Student C - Cycle 2]: Implement add_wallet!
-        raise NotImplementedError("Student C: implement add_wallet in Cycle 2!")
+        student_id = wallet.student_id
+
+        if student_id in self._wallets:
+            raise DuplicateAccountError(
+                f"Wallet already exists for student ID: {student_id}"
+            )
+
+        self._wallets[student_id] = wallet
 
     def get_wallet(self, student_id: str) -> Wallet:
         """Retrieves a wallet by student_id.
@@ -30,8 +38,12 @@ class WalletRepository:
         Raises:
             AccountNotFoundError: If student_id is not registered.
         """
-        # TODO [Student C - Cycle 2]: Implement get_wallet!
-        raise NotImplementedError("Student C: implement get_wallet in Cycle 2!")
+        if student_id not in self._wallets:
+            raise AccountNotFoundError(
+                f"Wallet not found for student ID: {student_id}"
+            )
+
+        return self._wallets[student_id]
 
     def clear(self) -> None:
         """Removes all wallets (useful for test teardown)."""
@@ -45,17 +57,43 @@ class WalletRepository:
         """Transfers amount_cents from from_id to to_id atomically.
 
         Business & Safety Rules:
-            1. amount_cents must be strictly positive (> 0), otherwise raise ValueError.
-            2. from_id cannot be identical to to_id, otherwise raise ValueError.
-            3. Both accounts must exist, otherwise raise AccountNotFoundError.
-            4. Sender must have balance_cents >= amount_cents, otherwise raise InsufficientFundsError.
-            5. ATOMICITY GUARANTEE: If sender has insufficient funds, NO funds may be deducted
-               from either account (state must remain completely unchanged).
-
-        Args:
-            from_id: Sender student ID.
-            to_id: Receiver student ID.
-            amount_cents: Amount to transfer in euro cents.
+            1. Amount must be strictly positive.
+            2. Sender and receiver must be different.
+            3. Both accounts must exist.
+            4. Sender must have sufficient funds.
+            5. Failed transfers must not modify either balance.
         """
-        # TODO [Student C - Cycle 2]: Implement atomic transfer!
-        raise NotImplementedError("Student C: implement transfer in Cycle 2!")
+
+        # 1. Validate transfer amount
+        if amount_cents <= 0:
+            raise ValueError("Transfer amount must be positive.")
+
+        # 2. Prevent transferring to the same account
+        if from_id == to_id:
+            raise ValueError("Cannot transfer to the same account.")
+
+        # 3. Check that both accounts exist
+        if from_id not in self._wallets:
+            raise AccountNotFoundError(
+                f"Sender account not found: {from_id}"
+            )
+
+        if to_id not in self._wallets:
+            raise AccountNotFoundError(
+                f"Receiver account not found: {to_id}"
+            )
+
+        # 4. Retrieve both wallets
+        sender = self._wallets[from_id]
+        receiver = self._wallets[to_id]
+
+        # 5. Check sufficient funds BEFORE modifying either wallet
+        if sender.balance_cents < amount_cents:
+            raise InsufficientFundsError(
+                f"Insufficient funds in account: {from_id}"
+            )
+
+        # 6. Execute transfer only after all validations pass
+        sender.balance_cents -= amount_cents
+        receiver.balance_cents += amount_cents
+
